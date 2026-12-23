@@ -154,6 +154,28 @@ class NdlibTest(unittest.TestCase):
             iterations = model.iteration_bunch(10, node_status=False)
             self.assertEqual(len(iterations), 10)
 
+    def test_opinion_models_status_delta(self):
+        # status_delta has to be the difference between two node counts
+        for m, params in [
+            (opn.VoterModel, {}),
+            (opn.QVoterModel, {"q": 2}),
+            (opn.SznajdModel, {}),
+            (opn.MajorityRuleModel, {"q": 5}),
+        ]:
+            model = m(nx.complete_graph(30), seed=0)
+            config = mc.Configuration()
+            config.add_model_parameter("fraction_infected", 0.4)
+            for name, value in params.items():
+                config.add_model_parameter(name, value)
+            model.set_initial_status(config)
+
+            iterations = model.iteration_bunch(20)
+            for old, new in zip(iterations, iterations[1:]):
+                for st, count in new["node_count"].items():
+                    self.assertEqual(
+                        new["status_delta"][st], count - old["node_count"][st]
+                    )
+
     def test_sznajd_model(self):
         for g in get_graph():
             model = opn.SznajdModel(g)

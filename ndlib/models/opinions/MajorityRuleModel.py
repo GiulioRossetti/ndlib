@@ -82,25 +82,12 @@ class MajorityRuleModel(DiffusionModel):
             majority_vote = 0  # in case of tie, majority_vote remains 1
 
         # update status of nodes in discussion group
-        delta = {}
-        status_delta = {st: 0 for st in self.available_statuses.values()}
-
+        actual_status = self.status.copy()
         for listener in discussion_group:
-            if majority_vote != self.status[listener]:
-                delta[listener] = majority_vote
+            actual_status[listener] = majority_vote
 
-                status_delta[self.status[listener]] += 1
-                for x in self.available_statuses.values():
-                    if x != self.status[listener]:
-                        status_delta[x] -= 1
-
-            self.status[listener] = majority_vote
-
-        # fix
-        node_count = {
-            st: len([n for n in self.status if self.status[n] == st])
-            for st in self.available_statuses.values()
-        }
+        delta, node_count, status_delta = self.status_delta(actual_status)
+        self.status = actual_status
 
         self.actual_iteration += 1
 

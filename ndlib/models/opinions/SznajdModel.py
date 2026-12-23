@@ -53,8 +53,7 @@ class SznajdModel(DiffusionModel):
                     "status_delta": status_delta.copy(),
                 }
 
-        delta = {}
-        status_delta = {st: 0 for st in self.available_statuses.values()}
+        actual_status = self.status.copy()
 
         # select a random node
         speaker1 = list(self.graph.nodes)[
@@ -84,19 +83,10 @@ class SznajdModel(DiffusionModel):
 
             # update status of listeners
             for listener in neighbours:
-                if self.status[speaker1] != self.status[listener]:
-                    delta[listener] = self.status[speaker1]
-                    status_delta[self.status[listener]] += 1
-                    for x in self.available_statuses.values():
-                        if x != self.status[listener]:
-                            status_delta[x] -= 1
+                actual_status[listener] = self.status[speaker1]
 
-                self.status[listener] = self.status[speaker1]
-
-        node_count = {
-            st: len([n for n in self.status if self.status[n] == st])
-            for st in self.available_statuses.values()
-        }
+        delta, node_count, status_delta = self.status_delta(actual_status)
+        self.status = actual_status
 
         self.actual_iteration += 1
 
