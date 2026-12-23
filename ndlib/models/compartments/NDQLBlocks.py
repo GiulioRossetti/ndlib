@@ -8,6 +8,7 @@ import numpy as np
 
 from ndlib.models.compartments.Compartment import Compartiment, ConfigurationException
 from ndlib.models.compartments.ConditionalComposition import ConditionalComposition
+from ndlib.models.compartments.safe_expression import UnsafeExpressionError, evaluate, parse_expression
 from ndlib.models.opinions.initial_opinion_distribution import sample_initial_opinions
 
 __author__ = "Antigravity"
@@ -39,20 +40,10 @@ def _clamp(value, minimum=0.0, maximum=1.0):
 def _safe_eval(expression, context, default=None):
     if expression is None or expression == "":
         return default
-    namespace = {
-        "__builtins__": {},
-        "abs": abs,
-        "min": min,
-        "max": max,
-        "sum": sum,
-        "len": len,
-        "sorted": sorted,
-        "round": round,
-        "math": math,
-        "np": np,
-    }
     try:
-        return eval(str(expression), namespace, context)
+        return evaluate(expression, context)
+    except UnsafeExpressionError:
+        raise
     except Exception:
         return default
 
