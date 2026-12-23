@@ -2,12 +2,14 @@ try:
     from StringIO import StringIO
 except ImportError:
     from io import StringIO
+import ast
 import sys
 import json
 import os.path
 import re
 import networkx as nx
 from ndlib.models.CompositeModel import CompositeModel
+from ndlib.models.compartments.safe_expression import parse_expression
 
 __author__ = "Giulio Rossetti"
 __license__ = "BSD-2-Clause"
@@ -202,6 +204,7 @@ class ExperimentParser(object):
             raw_stripped = raw_line.strip()
             if raw_stripped.upper().startswith("WHEN "):
                 pending_when = raw_stripped[5:].strip()
+                self.__check_expression(pending_when)
                 continue
             if raw_stripped.upper().startswith("SCHEDULE "):
                 schedule = self.__parse_schedule_directive(raw_stripped)
@@ -209,6 +212,7 @@ class ExperimentParser(object):
                 continue
             if raw_stripped.upper().startswith("UPDATE "):
                 update = self.__parse_update_directive(raw_stripped)
+                self.__check_expression(update["expression"])
                 if pending_when is not None and "when" not in update:
                     update["when"] = pending_when
                 if pending_schedule is not None and "schedule" not in update:
@@ -378,6 +382,13 @@ class ExperimentParser(object):
         self.script += "res = json.dumps(iterations)\nprint(res)\n"
 
     @staticmethod
+    def __check_expression(expression):
+        try:
+            parse_expression(expression)
+        except SyntaxError:
+            raise ValueError("Experiment description malformed (invalid expression): check your syntax")
+
+    @staticmethod
     def __coerce_ndql_value(value):
         value = value.strip()
         if not value:
@@ -443,8 +454,8 @@ class ExperimentParser(object):
             raise ValueError(
                 "Experiment description malformed (Incorrect statement ordering): check your syntax"
             )
-
-        sys.stdout = old_stdout
+        finally:
+            sys.stdout = old_stdout
         result = json.loads(redirected_output.getvalue())
         if self.__continuous_mode:
             return result
@@ -527,10 +538,19 @@ class ExperimentParser(object):
                         "Experiment description malformed (wrong network definition): check your syntax"
                     )
                 else:
+                    try:
+                        ast.literal_eval(part[2])
+                    except (ValueError, SyntaxError):
+                        raise ValueError("Experiment description malformed (network parameters must be literals)")
+                    if not part[1].isidentifier():
+                        raise ValueError("Experiment description malformed (wrong network parameter)")
                     components["PARAM"].append((part[1], part[2]))
             else:
                 components[part[0]] = part[1]
         self.__net_name = components["CREATE_NETWORK"]
+        generator = getattr(nx, str(components["TYPE"]), None)
+        if not getattr(generator, "__module__", "").startswith("networkx.generators"):
+            raise ValueError("Experiment description malformed (unknown graph type '%s')" % components["TYPE"])
         parameters = ""
         for pr in components["PARAM"]:
             parameters += "%s=%s, " % (pr[0], pr[1])

@@ -784,6 +784,24 @@ def build_graph_from_serialized(graph_data):
     return g
 
 
+def _check_identifiers(compartments, rules):
+    """Reject names that are copied verbatim into the generated source code."""
+    references = {"condition", "first_branch", "second_branch", "if_true", "if_false", "composed"}
+    names = []
+    for comp in compartments:
+        names.append(comp.get("name"))
+        params = comp.get("params", {})
+        names.extend(params)
+        if comp.get("type") in {"ConditionalComposition", "Compose"}:
+            names.extend(v for k, v in params.items() if k in references and v is not None)
+        if comp.get("type") == "NodeNumericalVariable":
+            names.extend(params[k] for k in ("var_type", "value_type") if params.get(k))
+    names.extend(rule.get("using") for rule in rules)
+    for name in names:
+        if name is not None and not str(name).isidentifier():
+            raise ValueError("Invalid identifier in model definition: %r" % name)
+
+
 def generate_custom_model_class(model_data):
     """
     Generates a Python source string representing a CompositeModel subclass
@@ -830,6 +848,8 @@ def generate_custom_model_class(model_data):
             initial_status,
             initial_opinion_distribution,
         )
+
+    _check_identifiers(compartments, rules)
 
     code = [
         "import numpy as np",
@@ -891,8 +911,8 @@ def generate_custom_model_class(model_data):
         for init in initial_status:
             if init["status"] == status["name"]:
                 ratio = float(init.get("ratio", 0.0))
-        code.append("                'percentage_%s': {" % status["name"])
-        code.append("                    'descr': 'Initial percentage of %s nodes'," % status["name"])
+        code.append("                %r: {" % ("percentage_%s" % status["name"]))
+        code.append("                    'descr': %r," % ("Initial percentage of %s nodes" % status["name"]))
         code.append("                    'range': [0, 1],")
         code.append("                    'optional': True,")
         code.append("                    'default': %f" % ratio)
@@ -2062,17 +2082,24 @@ class DashboardRequestHandler(http.server.BaseHTTPRequestHandler):
         pass
 
     def end_headers(self):
-        # Enable CORS for development
-        self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type")
         super().end_headers()
+
+    def _is_local_request(self):
+        """Refuse other web origins (CSRF) and foreign Host names (DNS rebinding)."""
+        host = self.headers.get("Host", "")
+        if host.rsplit(":", 1)[0] not in {"127.0.0.1", "localhost"}:
+            return False
+        origin = self.headers.get("Origin")
+        return origin is None or origin == "http://%s" % host
 
     def do_OPTIONS(self):
         self.send_response(200)
         self.end_headers()
 
     def do_GET(self):
+        if not self._is_local_request():
+            self.send_error(403)
+            return
         try:
             # API endpoints
             if self.path == "/api/models":
@@ -2199,6 +2226,9 @@ class DashboardRequestHandler(http.server.BaseHTTPRequestHandler):
                 pass
 
     def do_POST(self):
+        if not self._is_local_request():
+            self.send_error(403)
+            return
         if self.path == "/api/custom-models/save":
             content_length = int(self.headers["Content-Length"])
             post_data = self.rfile.read(content_length)
