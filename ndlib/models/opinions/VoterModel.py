@@ -66,19 +66,11 @@ class VoterModel(DiffusionModel):
         speaker = neighbours[np.random.randint(0, len(neighbours))]
 
         # update status of listener
-        delta = {listener: self.status[speaker]}
-        self.status[listener] = self.status[speaker]
+        actual_status = self.status.copy()
+        actual_status[listener] = self.status[speaker]
 
-        # fix
-        node_count = {
-            st: len([n for n in self.status if self.status[n] == st])
-            for st in self.available_statuses.values()
-        }
-        status_delta = {st: 0 for st in self.available_statuses.values()}
-        status_delta[self.status[speaker]] += 1
-        for x in self.available_statuses.values():
-            if x != self.status[speaker]:
-                status_delta[x] -= 1
+        delta, node_count, status_delta = self.status_delta(actual_status)
+        self.status = actual_status
 
         self.actual_iteration += 1
 

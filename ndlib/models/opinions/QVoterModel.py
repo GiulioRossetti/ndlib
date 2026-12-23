@@ -84,25 +84,17 @@ class QVoterModel(DiffusionModel):
             for i in np.random.randint(0, len(neighbours), self.params["model"]["q"])
         ]
 
-        delta = {}
-        # if all neighbours agree (either on 0 or on 1)
-        status_delta = {st: 0 for st in self.available_statuses.values()}
+        actual_status = self.status.copy()
 
+        # if all neighbours agree (either on 0 or on 1)
         if sum(influence_group_state) == 0 or sum(influence_group_state) == len(
             influence_group_state
         ):
             # update status of listener to either on of the neighbours selected
-            delta[listener] = influence_group_state[0]
-            self.status[listener] = influence_group_state[0]
-            status_delta[self.status[listener]] += 1
-            for x in self.available_statuses.values():
-                if x != self.status[listener]:
-                    status_delta[x] -= 1
-        # fix
-        node_count = {
-            st: len([n for n in self.status if self.status[n] == st])
-            for st in self.available_statuses.values()
-        }
+            actual_status[listener] = influence_group_state[0]
+
+        delta, node_count, status_delta = self.status_delta(actual_status)
+        self.status = actual_status
 
         self.actual_iteration += 1
 
