@@ -245,7 +245,7 @@ class DiffusionModel(object):
                 for k in sampled_nodes:
                     self.status[k] = self.available_statuses["Infected"]
 
-        self.initial_status = self.status
+        self.initial_status = self.status.copy()
 
     def _covers_all_edges(self, edge_to_values):
         """True if every graph edge has a value, in either orientation when undirected."""
@@ -310,7 +310,7 @@ class DiffusionModel(object):
                 self.status[n] = 0
             for n in infected_nodes:
                 self.status[n] = self.available_statuses["Infected"]
-            self.initial_status = self.status
+            self.initial_status = self.status.copy()
 
         else:
             if "percentage_infected" in self.params["model"]:
@@ -323,6 +323,9 @@ class DiffusionModel(object):
                 number_of_initial_infected = self.graph.number_of_nodes() * float(
                     self.params["model"]["fraction_infected"]
                 )
+                if number_of_initial_infected < 1:
+                    # same lower bound as in set_initial_status
+                    number_of_initial_infected = 1
                 available_nodes = [n for n in self.status if self.status[n] == 0]
                 sampled_nodes = np.random.choice(
                     available_nodes, int(number_of_initial_infected), replace=False
@@ -331,9 +334,9 @@ class DiffusionModel(object):
                 for k in sampled_nodes:
                     self.status[k] = self.available_statuses["Infected"]
 
-                self.initial_status = self.status
+                self.initial_status = self.status.copy()
             else:
-                self.status = self.initial_status
+                self.status = self.initial_status.copy()
 
         return self
 
