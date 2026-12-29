@@ -48,11 +48,12 @@ class SEIRctModel(DiffusionModel):
         actual_status = {
             node: nstatus for node, nstatus in future.utils.iteritems(self.status)
         }
-        self.progress_I = {
-            node: 0 for node in actual_status if actual_status[node] == 1
-        }
 
         if self.actual_iteration == 0:
+            # Iteration at which each node became exposed or infected
+            self.progress = {u: 0 for u in actual_status if actual_status[u] == 2}
+            self.progress_I = {u: 0 for u in actual_status if actual_status[u] == 1}
+
             self.actual_iteration += 1
             delta, node_count, status_delta = self.status_delta(actual_status)
             if node_status:

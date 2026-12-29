@@ -543,7 +543,7 @@ class NdlibTest(unittest.TestCase):
             iterations = model.iteration_bunch(10, node_status=False)
             self.assertEqual(len(iterations), 10)
 
-    def test_seis_model(self):
+    def test_seisct_model(self):
         for g in get_graph(True):
             model = epd.SEISctModel(g)
             config = mc.Configuration()
@@ -565,6 +565,50 @@ class NdlibTest(unittest.TestCase):
             model.set_initial_status(config)
             iterations = model.iteration_bunch(10, node_status=False)
             self.assertEqual(len(iterations), 10)
+
+    def test_continuous_time_durations(self):
+        # The time in a status does not depend on when the node enters it. After k
+        # iterations, a node is still there with probability exp(-0.1 * k * (k + 1) / 2).
+        expected = sum(np.exp(-0.1 * k * (k + 1) / 2) for k in range(100))
+        g = nx.convert_node_labels_to_integers(nx.grid_2d_graph(30, 30))
+        for model, recovery in (
+            (epd.SEIRctModel(g, seed=0), "gamma"),
+            (epd.SEISctModel(g, seed=0), "lambda"),
+        ):
+            config = mc.Configuration()
+            config.add_model_parameter("beta", 0.5)
+            config.add_model_parameter("alpha", 0.1)
+            config.add_model_parameter(recovery, 0.1)
+            config.add_model_initial_configuration("Infected", list(range(30)))
+            model.set_initial_status(config)
+
+            entered, durations = {}, {1: [], 2: []}
+            for iteration in model.iteration_bunch(100):
+                now = iteration["iteration"]
+                for node, status in iteration["status"].items():
+                    if node in entered:
+                        old, start = entered.pop(node)
+                        if start > 20:
+                            durations[old].append(now - start)
+                    if status in durations:
+                        entered[node] = status, now
+            for status in durations:
+                self.assertGreater(len(durations[status]), 100)
+                self.assertAlmostEqual(np.mean(durations[status]), expected, delta=0.6)
+
+    def test_continuous_time_initial_exposed(self):
+        for model, recovery in (
+            (epd.SEIRctModel(nx.path_graph(10)), "gamma"),
+            (epd.SEISctModel(nx.path_graph(10)), "lambda"),
+        ):
+            config = mc.Configuration()
+            config.add_model_parameter("beta", 0.5)
+            config.add_model_parameter("alpha", 0.2)
+            config.add_model_parameter(recovery, 0.1)
+            config.add_model_initial_configuration("Infected", [0])
+            config.add_model_initial_configuration("Exposed", [5])
+            model.set_initial_status(config)
+            self.assertEqual(len(model.iteration_bunch(10)), 10)
 
     def test_sis_model(self):
         for g in get_graph(True):
